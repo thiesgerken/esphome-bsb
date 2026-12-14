@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .bsb_lan_defs import (
+    FL_FORCE_INF,
     FL_NOSWAP_QUR,
     FL_QINF_ONLY,
     FL_SPECIAL_INF,
@@ -15,7 +16,7 @@ from .bsb_lan_defs import (
     DefinitionsError,
     float32,
 )
-from .bsb_value_types import VALUE_TYPES, ValueType
+from .bsb_value_types import SET_TYPES, VALUE_TYPES, SetType, ValueType
 from .dump_selection import select_dump_entries
 
 ENUM_FORMATS = ("Choice", "Enum")
@@ -27,6 +28,8 @@ class DumpRow:
     field_id: int
     value_type: ValueType
     enum_values: tuple[int, ...] | None
+    set_field_id: int
+    set_type: SetType | None  # None if BSB-LAN can't write the parameter with a SET telegram
     category: bytes
     description: bytes
 
@@ -56,12 +59,17 @@ def build_dump_rows(definitions: CustomDefinitions, device_family: int, device_v
         if command.flags & FL_SPECIAL_INF:
             raise DefinitionsError(f"{where}: FL_SPECIAL_INF is not supported")
         uses_enum = value_type.format in ENUM_FORMATS and command.enum_symbol is not None
+        # FL_FORCE_INF parameters are written with INF telegrams, which set_parameter doesn't send.
+        set_type = None if command.flags & FL_FORCE_INF else SET_TYPES.get(command.value_type)
         rows.append(
             DumpRow(
                 number=entry.parameter,
                 field_id=_query_field_id(command.field_id, command.flags),
                 value_type=value_type,
                 enum_values=definitions.enum_values(command.enum_symbol) if uses_enum else None,
+                # SET telegrams always swap the first two bytes, FL_NOSWAP_QUR only affects queries.
+                set_field_id=command.field_id,
+                set_type=set_type,
                 category=entry.category,
                 description=definitions.text(command.description_symbol),
             )
@@ -111,8 +119,10 @@ def render_dump_table(name: str, rows: list[DumpRow]) -> str:
             f"{{esphome::bsb::ValueFormat::{row.value_type.format}, {_float_literal(row.value_type.operand)}, "
             f"{row.value_type.precision}, {enum_ref}}}"
         )
+        set_type = row.set_type or SetType("None")
+        set_spec = f"{{esphome::bsb::SetFormat::{set_type.format}, {set_type.enable_byte}, {set_type.payload_length}}}"
         lines.append(
-            f"  {{{_float_literal(row.number)}, 0x{row.field_id:08X}, {value_spec}, "
+            f"  {{{_float_literal(row.number)}, 0x{row.field_id:08X}, {value_spec}, 0x{row.set_field_id:08X}, {set_spec}, "
             f"{_string_literal(row.category)}, {_string_literal(row.description)}}},"
         )
     lines.append("};")

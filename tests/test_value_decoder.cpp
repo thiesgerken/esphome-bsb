@@ -152,7 +152,9 @@ namespace {
   }
 
   void test_dump_line() {
-    const DumpParameter parameter = { 701.1f, 0x053D1A91, ModeEnum, "Heizkreis 1", "Tempor\303\244r w\303\244rmer" };
+    constexpr SetSpec EnumSet        = { SetFormat::Enum, 1, 1 };
+    constexpr SetSpec TemperatureSet = { SetFormat::Temperature, 1, 0 };
+    const DumpParameter parameter = { 701.1f, 0x053D1A91, ModeEnum, 0x053D1A91, EnumSet, "Heizkreis 1", "Tempor\303\244r w\303\244rmer" };
     const std::string   expected  = "  \"701.1 - Heizkreis 1 - Tempor\303\244r w\303\244rmer\":"
                                     "{\"parameter\":\"701.1\", \"value\":\"1\", \"type\":\"1\", \"destination\":0}";
     const std::string   actual    = format_dump_line( parameter, "1", 0 );
@@ -161,7 +163,7 @@ namespace {
       failures++;
     }
 
-    const DumpParameter integer = { 10023.0f, 0x053D058C, Temperature, "Benutzerdefiniert", "Raumtemperatur Minimum" };
+    const DumpParameter integer = { 10023.0f, 0x053D058C, Temperature, 0x053D058C, TemperatureSet, "Benutzerdefiniert", "Raumtemperatur Minimum" };
     const std::string   line    = format_dump_line( integer, "15.0", 0 );
     if( line.find( "\"10023 - Benutzerdefiniert" ) == std::string::npos || line.find( "\"parameter\":\"10023\"" ) == std::string::npos ) {
       std::printf( "FAIL dump line integer number: %s\n", line.c_str() );

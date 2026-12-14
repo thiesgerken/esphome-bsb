@@ -1,6 +1,7 @@
 #pragma once
 
 #include "bsbValueDecoder.h"
+#include "bsbValueEncoder.h"
 
 #include <cstdint>
 #include <string>
@@ -10,11 +11,14 @@
 namespace esphome {
   namespace bsb {
 
-    // One parameter of the dump, generated from BSB-LAN's controller specific definitions.
+    // One writable parameter, generated from BSB-LAN's controller specific definitions: the
+    // dump reads it, set_parameter writes it.
     struct DumpParameter {
       float       number;   // BSB-LAN's parameter number ("ProgNr"), may have one decimal (701.1)
       uint32_t    field_id; // as queried and as expected in the answer
       ValueSpec   value;
+      uint32_t    set_field_id; // as set and as expected in the acknowledgement
+      SetSpec     set;
       const char* category;
       const char* description;
     };

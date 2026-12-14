@@ -29,6 +29,7 @@ CONF_DEFINITIONS = "definitions"
 CONF_DEVICE_FAMILY = "device_family"
 CONF_DEVICE_VARIANT = "device_variant"
 CONF_REQUEST_HANDLER_ID = "request_handler_id"
+CONF_WRITER_ID = "writer_id"
 
 
 def AUTO_LOAD(config):
@@ -60,6 +61,7 @@ BsbWaitNextReadoutTrigger = bsb_ns.class_(
     "BsbWaitNextReadoutTrigger", automation.Trigger
 )
 BsbParameterDump = bsb_ns.class_("BsbParameterDump")
+BsbParameterWriter = bsb_ns.class_("BsbParameterWriter")
 BsbDumpRequestHandler = bsb_ns.class_("BsbDumpRequestHandler", cg.Component)
 
 def validate_baud_rate(value):
@@ -91,6 +93,7 @@ PARAMETER_DUMP_SCHEMA = cv.All(
         {
             cv.GenerateID(): cv.declare_id(BsbParameterDump),
             cv.GenerateID(CONF_REQUEST_HANDLER_ID): cv.declare_id(BsbDumpRequestHandler),
+            cv.GenerateID(CONF_WRITER_ID): cv.declare_id(BsbParameterWriter),
             cv.GenerateID(web_server_base.CONF_WEB_SERVER_BASE_ID): cv.use_id(web_server_base.WebServerBase),
             cv.Required(CONF_DEFINITIONS): cv.file_,
             cv.Required(CONF_DEVICE_FAMILY): cv.uint8_t,
@@ -163,6 +166,16 @@ async def parameter_dump_to_code(component, config):
         config[CONF_DESTINATION_ADDRESS],
     )
     cg.add(component.set_parameter_dump(dump))
+
+    writer = cg.new_Pvariable(
+        dump_config[CONF_WRITER_ID],
+        cg.RawExpression(f"{dump_id.id}_parameters"),
+        len(rows),
+        dump_config[CONF_DEVICE_FAMILY],
+        config[CONF_SOURCE_ADDRESS],
+        config[CONF_DESTINATION_ADDRESS],
+    )
+    cg.add(component.set_parameter_writer(writer))
 
     base = await cg.get_variable(dump_config[web_server_base.CONF_WEB_SERVER_BASE_ID])
     handler = cg.new_Pvariable(dump_config[CONF_REQUEST_HANDLER_ID], base, cg.RawExpression(f"&{dump}->channel()"))

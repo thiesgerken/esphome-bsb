@@ -268,6 +268,22 @@ bsb:
 
 Differences to BSB-LAN: the names of the categories BSB-LAN takes from its localization instead of the definitions ("Benutzerdefiniert", "PPS-Bus", ...) are German, so the dump matches a BSB-LAN built with `LANG_DE`. BSB-LAN's generic PPS parameters (15000-15099) are not part of the custom definitions and therefore not queried (BSB-LAN queries them over BSB too, they only appear in its dump if the controller answers them), and `/JB!<destination>` is not supported.
 
+## Setting parameters
+With `parameter_dump` configured, `set_parameter(parameter, value)` on the component writes any parameter of the dump, with the value in the dump's format, like BSB-LAN's `/S<parameter>=<value>`: `"30"`, `"21.5"`, `"17:30"`, `"06:00-22:00 ##:##-##:## ##:##-##:##"`, and `"---"` to disable a value (also `"--:--"` for times and `"65535"` for enums, which is how the dump shows them disabled). Expose it as an API action to call it from Home Assistant:
+
+```yaml
+api:
+  actions:
+    - action: set_parameter
+      variables:
+        parameter: float
+        value: string
+      then:
+        - lambda: id(bsb1).set_parameter(parameter, value);
+```
+
+The value is checked before anything is sent: unknown or read-only parameters, values that don't parse, don't fit, or aren't in the parameter's enum are logged as errors and dropped (BSB-LAN would send garbage as 0 or cut it off). Otherwise the component sends the SET telegram (three attempts, 3 s each), and after the acknowledgement reads the parameter back and logs the result: `Parameter 750 (Raumtemperatur-Einflussfaktor) set to "30"`, or a warning if the controller acknowledged but holds a different value (e.g. clamped to its range). Writes queue up and go out one after another, before dump queries and regular polling. Parameters BSB-LAN writes with INF telegrams (`FL_FORCE_INF`) or can't write at all are refused.
+
 # Getting Started
 You usually want to read out the identification and the type of the heating system, so you can search for the parameters in the header file from BSB-LAN.
 
@@ -430,7 +446,7 @@ number:
 ```
 
 # Tests
-Host-side tests for the parameter dump (value decoding, definitions parser and table codegen) need a C++17 compiler and Python 3:
+Host-side tests for the parameter dump and set_parameter (value decoding and encoding, definitions parser and table codegen) need a C++17 compiler and Python 3:
 
 ```shell
 tests/run.sh

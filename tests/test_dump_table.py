@@ -14,6 +14,7 @@ _package.__path__ = [str(Path(__file__).parents[1] / "components" / "bsb")]
 sys.modules["bsb"] = _package
 
 from bsb.bsb_lan_defs import CustomDefinitions, DefinitionsError, float32  # noqa: E402
+from bsb.bsb_value_types import SET_TYPES, VALUE_TYPES, SetType  # noqa: E402
 from bsb.dump_selection import select_dump_entries  # noqa: E402
 from bsb.dump_table import build_dump_rows, render_dump_table  # noqa: E402
 
@@ -119,6 +120,19 @@ class SelectionTest(unittest.TestCase):
         self.assertEqual(self.by_number[703].field_id, 0x3D050002)
         self.assertEqual(self.by_number[700].field_id, 0x2D3D0574)
 
+    def test_sets_with_the_unswapped_field_id(self):
+        self.assertEqual(self.by_number[703].set_field_id, 0x053D0002)
+        self.assertEqual(self.by_number[700].set_field_id, 0x2D3D0574)
+
+    def test_resolves_set_types(self):
+        self.assertEqual(self.by_number[700].set_type, SetType("Enum", 1, 1))
+        self.assertEqual(self.by_number[1601].set_type, SetType("Number", 1, 1))
+        self.assertEqual(self.by_number[10023].set_type, SetType("Temperature", 1))
+
+    def test_force_inf_parameters_cannot_be_set(self):
+        rows = dump_rows(DEFINITIONS.replace("FL_OEM+FL_NOSWAP_QUR", "FL_OEM+FL_FORCE_INF"))
+        self.assertIsNone({row.number: row for row in rows}[703].set_type)
+
     def test_rejects_unsupported_value_types(self):
         unsupported = DEFINITIONS.replace("VT_TEMP,            850", "VT_CUSTOM_BYTE,     850")
         unsupported = unsupported.replace('"\\x02\\x89\\x6D "', '"\\x02 "')
@@ -145,10 +159,18 @@ class RenderTest(unittest.TestCase):
         self.assertIn("static constexpr uint16_t dump_enum_values_1[] = {0, 256};", table)
         self.assertIn(
             '  {701.1f, 0x053D1A91, {esphome::bsb::ValueFormat::Enum, 1.0f, 0, &dump_enums[0]}, '
-            '"Heizkreis 1", "Tempor\\303\\244r w\\303\\244rmer"},',
+            '0x053D1A91, {esphome::bsb::SetFormat::Enum, 1, 1}, "Heizkreis 1", "Tempor\\303\\244r w\\303\\244rmer"},',
             table,
         )
-        self.assertIn('  {10023.0f, 0x053D058C, {esphome::bsb::ValueFormat::FixPoint, 64.0f, 1, nullptr}, ', table)
+        self.assertIn(
+            '  {10023.0f, 0x053D058C, {esphome::bsb::ValueFormat::FixPoint, 64.0f, 1, nullptr}, '
+            '0x053D058C, {esphome::bsb::SetFormat::Temperature, 1, 0}, ',
+            table,
+        )
+
+    def test_renders_parameters_bsb_lan_cannot_set(self):
+        rows = dump_rows(DEFINITIONS.replace("VT_TEMP,            10023", "VT_FP1,             10023"))
+        self.assertIn("{esphome::bsb::SetFormat::None, 0, 0}", render_dump_table("dump", rows))
 
 
 class LmsDefinitionsTest(unittest.TestCase):
@@ -195,6 +217,16 @@ class LmsDefinitionsTest(unittest.TestCase):
             {"Byte", "Word", "DWord", "SignedWord", "FixPointByte", "FixPointUnsignedByte", "FixPoint", "Choice", "Enum",
              "DayMonth", "HourMinutes", "TimeProgram", "String"},
         )
+
+
+class SetTypesTest(unittest.TestCase):
+    def test_only_types_the_dump_knows(self):
+        self.assertEqual(set(SET_TYPES) - set(VALUE_TYPES), set())
+
+    def test_number_formats_have_a_payload_length(self):
+        for name, set_type in SET_TYPES.items():
+            if set_type.format in ("Number", "Enum"):
+                self.assertIn(set_type.payload_length, (1, 2, 4), name)
 
 
 if __name__ == "__main__":

@@ -100,6 +100,13 @@ namespace esphome {
         last_query_ = now + query_interval_;
 
 #ifdef USE_BSB_PARAMETER_DUMP
+        if( parameter_writer_ != nullptr && parameter_writer_->is_busy() ) {
+          const auto packet = parameter_writer_->poll( now );
+          if( packet.has_value() ) {
+            write_packet( *packet );
+          }
+          return; // writes go first, a running dump and regular polling wait for them
+        }
         if( parameter_dump_ != nullptr ) {
           const auto query = parameter_dump_->poll( now );
           if( query.has_value() ) {
@@ -114,6 +121,16 @@ namespace esphome {
         query_next_entity( now );
       }
     }
+
+#ifdef USE_BSB_PARAMETER_DUMP
+    void BsbComponent::set_parameter( float number, const std::string& value ) {
+      if( parameter_writer_ == nullptr ) {
+        ESP_LOGE( TAG, "set_parameter needs parameter_dump in the configuration of this bus" );
+        return;
+      }
+      parameter_writer_->request( number, value );
+    }
+#endif
 
     void BsbComponent::query_next_entity( const uint32_t now ) {
       bool packetSent = false;
@@ -175,6 +192,9 @@ namespace esphome {
 #ifdef USE_BSB_PARAMETER_DUMP
       if( parameter_dump_ != nullptr ) {
         parameter_dump_->handle_packet( *packet );
+      }
+      if( parameter_writer_ != nullptr ) {
+        parameter_writer_->handle_packet( *packet );
       }
 #endif
 
