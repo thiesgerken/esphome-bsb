@@ -13,9 +13,11 @@
 #include "bsbSensor.h"
 #ifdef USE_BSB_PARAMETER_DUMP
   #include "bsbParameterDump.h"
+  #include "bsbParameterWriter.h"
 #endif
 
 #include <cstdint>
+#include <string>
 #include <unordered_map>
 
 #include "bsbPacketReceive.h"
@@ -58,6 +60,11 @@ namespace esphome {
 
 #ifdef USE_BSB_PARAMETER_DUMP
       void set_parameter_dump( BsbParameterDump* parameter_dump ) { this->parameter_dump_ = parameter_dump; }
+      void set_parameter_writer( BsbParameterWriter* parameter_writer ) { this->parameter_writer_ = parameter_writer; }
+
+      // Writes a parameter with a value as the dump shows it (`"21.5"`, `"---"`), e.g. from an
+      // API action. Asynchronous, the result is logged.
+      void set_parameter( float number, const std::string& value );
 #endif
 
       void write_packet( const BsbPacket& packet );
@@ -80,7 +87,8 @@ namespace esphome {
       uint8_t destination_address_;
 
 #ifdef USE_BSB_PARAMETER_DUMP
-      BsbParameterDump* parameter_dump_ = nullptr;
+      BsbParameterDump*   parameter_dump_   = nullptr;
+      BsbParameterWriter* parameter_writer_ = nullptr;
 #endif
 
     private:
